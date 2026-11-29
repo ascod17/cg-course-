@@ -17,6 +17,7 @@ float spin = 1.5f;
 float blend = 0.5f;
 float fov = 45.0f, nearPlane = 0.1f, farPlane = 100.0f;
 bool whiteBackground = false;
+bool wrongNormals = false;
 
 glm::vec3 camPos   = glm::vec3(0.0f, 0.0f, 3.0f);
 glm::vec3 camFront = glm::vec3(0.0f, 0.0f, -1.0f);
@@ -53,27 +54,51 @@ const char* vertexSrc = R"(
 #version 330 core
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec2 aTexCoord;
-uniform mat4 uModel;
-uniform mat4 uView;
-uniform mat4 uProjection;
+layout (location = 2) in vec3 aNormal;
+
+out vec3 FragPos;
+out vec3 Normal;
 out vec2 vTexCoord;
+
+uniform mat4 model;
+uniform mat4 view;
+uniform mat4 projection;
+uniform mat3 normalMatrix;
+
 void main() {
-    gl_Position = uProjection * uView * uModel * vec4(aPos, 1.0);
+    FragPos   = vec3(model * vec4(aPos, 1.0));
+    Normal    = normalMatrix * aNormal;
     vTexCoord = aTexCoord;
+    gl_Position = projection * view * vec4(FragPos, 1.0);
 }
 )";
 
 const char* fragmentSrc = R"(
 #version 330 core
+in vec3 FragPos;
+in vec3 Normal;
 in vec2 vTexCoord;
+
 out vec4 FragColor;
+
 uniform sampler2D texture1;
 uniform sampler2D texture2;
 uniform float blend;
+uniform vec3 lightPos;
+uniform vec3 lightColor;
+
 void main() {
+    vec3 norm     = normalize(Normal);
+    vec3 lightDir = normalize(lightPos - FragPos);
+
+    vec3 ambient = 0.1 * lightColor;
+    vec3 diffuse = max(dot(norm, lightDir), 0.0) * lightColor;
+
     vec4 base  = texture(texture1, vTexCoord);
     vec4 decal = texture(texture2, vTexCoord);
-    FragColor = mix(base, decal, decal.a * blend);
+    vec4 color = mix(base, decal, decal.a * blend);
+
+    FragColor = vec4(ambient + diffuse, 1.0) * color;
 }
 )";
 
@@ -180,6 +205,7 @@ void processInput(GLFWwindow* window, float dt) {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
     whiteBackground = (glfwGetKey(window, GLFW_KEY_B) == GLFW_PRESS);
+    wrongNormals    = (glfwGetKey(window, GLFW_KEY_N) == GLFW_PRESS);
 
     if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)   blend += 0.5f * dt;
     if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS) blend -= 0.5f * dt;
@@ -234,42 +260,42 @@ int main() {
     std::cout << "depth bits: " << bits << "\n";
 
     float vertices[] = {
-         -0.5f,   0.5f,  -0.5f,  1.0f, 1.0f,
-          0.5f,   0.5f,  -0.5f,  0.0f, 1.0f,
-          0.5f,  -0.5f,  -0.5f,  0.0f, 0.0f,
-          0.5f,  -0.5f,  -0.5f,  0.0f, 0.0f,
-         -0.5f,  -0.5f,  -0.5f,  1.0f, 0.0f,
-         -0.5f,   0.5f,  -0.5f,  1.0f, 1.0f,
-         -0.5f,  -0.5f,   0.5f,  0.0f, 0.0f,
-          0.5f,  -0.5f,   0.5f,  1.0f, 0.0f,
-          0.5f,   0.5f,   0.5f,  1.0f, 1.0f,
-          0.5f,   0.5f,   0.5f,  1.0f, 1.0f,
-         -0.5f,   0.5f,   0.5f,  0.0f, 1.0f,
-         -0.5f,  -0.5f,   0.5f,  0.0f, 0.0f,
-         -0.5f,  -0.5f,   0.5f,  1.0f, 0.0f,
-         -0.5f,   0.5f,   0.5f,  1.0f, 1.0f,
-         -0.5f,   0.5f,  -0.5f,  0.0f, 1.0f,
-         -0.5f,   0.5f,  -0.5f,  0.0f, 1.0f,
-         -0.5f,  -0.5f,  -0.5f,  0.0f, 0.0f,
-         -0.5f,  -0.5f,   0.5f,  1.0f, 0.0f,
-          0.5f,  -0.5f,  -0.5f,  1.0f, 0.0f,
-          0.5f,   0.5f,  -0.5f,  1.0f, 1.0f,
-          0.5f,   0.5f,   0.5f,  0.0f, 1.0f,
-          0.5f,   0.5f,   0.5f,  0.0f, 1.0f,
-          0.5f,  -0.5f,   0.5f,  0.0f, 0.0f,
-          0.5f,  -0.5f,  -0.5f,  1.0f, 0.0f,
-          0.5f,  -0.5f,  -0.5f,  1.0f, 1.0f,
-          0.5f,  -0.5f,   0.5f,  1.0f, 0.0f,
-         -0.5f,  -0.5f,   0.5f,  0.0f, 0.0f,
-         -0.5f,  -0.5f,   0.5f,  0.0f, 0.0f,
-         -0.5f,  -0.5f,  -0.5f,  0.0f, 1.0f,
-          0.5f,  -0.5f,  -0.5f,  1.0f, 1.0f,
-         -0.5f,   0.5f,  -0.5f,  0.0f, 0.0f,
-         -0.5f,   0.5f,   0.5f,  0.0f, 1.0f,
-          0.5f,   0.5f,   0.5f,  1.0f, 1.0f,
-          0.5f,   0.5f,   0.5f,  1.0f, 1.0f,
-          0.5f,   0.5f,  -0.5f,  1.0f, 0.0f,
-         -0.5f,   0.5f,  -0.5f,  0.0f, 0.0f
+        -0.5f,  0.5f, -0.5f,  1.0f, 1.0f,   0.0f,  0.0f, -1.0f,
+         0.5f,  0.5f, -0.5f,  0.0f, 1.0f,   0.0f,  0.0f, -1.0f,
+         0.5f, -0.5f, -0.5f,  0.0f, 0.0f,   0.0f,  0.0f, -1.0f,
+         0.5f, -0.5f, -0.5f,  0.0f, 0.0f,   0.0f,  0.0f, -1.0f,
+        -0.5f, -0.5f, -0.5f,  1.0f, 0.0f,   0.0f,  0.0f, -1.0f,
+        -0.5f,  0.5f, -0.5f,  1.0f, 1.0f,   0.0f,  0.0f, -1.0f,
+        -0.5f, -0.5f,  0.5f,  0.0f, 0.0f,   0.0f,  0.0f,  1.0f,
+         0.5f, -0.5f,  0.5f,  1.0f, 0.0f,   0.0f,  0.0f,  1.0f,
+         0.5f,  0.5f,  0.5f,  1.0f, 1.0f,   0.0f,  0.0f,  1.0f,
+         0.5f,  0.5f,  0.5f,  1.0f, 1.0f,   0.0f,  0.0f,  1.0f,
+        -0.5f,  0.5f,  0.5f,  0.0f, 1.0f,   0.0f,  0.0f,  1.0f,
+        -0.5f, -0.5f,  0.5f,  0.0f, 0.0f,   0.0f,  0.0f,  1.0f,
+        -0.5f, -0.5f,  0.5f,  1.0f, 0.0f,  -1.0f,  0.0f,  0.0f,
+        -0.5f,  0.5f,  0.5f,  1.0f, 1.0f,  -1.0f,  0.0f,  0.0f,
+        -0.5f,  0.5f, -0.5f,  0.0f, 1.0f,  -1.0f,  0.0f,  0.0f,
+        -0.5f,  0.5f, -0.5f,  0.0f, 1.0f,  -1.0f,  0.0f,  0.0f,
+        -0.5f, -0.5f, -0.5f,  0.0f, 0.0f,  -1.0f,  0.0f,  0.0f,
+        -0.5f, -0.5f,  0.5f,  1.0f, 0.0f,  -1.0f,  0.0f,  0.0f,
+         0.5f, -0.5f, -0.5f,  1.0f, 0.0f,   1.0f,  0.0f,  0.0f,
+         0.5f,  0.5f, -0.5f,  1.0f, 1.0f,   1.0f,  0.0f,  0.0f,
+         0.5f,  0.5f,  0.5f,  0.0f, 1.0f,   1.0f,  0.0f,  0.0f,
+         0.5f,  0.5f,  0.5f,  0.0f, 1.0f,   1.0f,  0.0f,  0.0f,
+         0.5f, -0.5f,  0.5f,  0.0f, 0.0f,   1.0f,  0.0f,  0.0f,
+         0.5f, -0.5f, -0.5f,  1.0f, 0.0f,   1.0f,  0.0f,  0.0f,
+         0.5f, -0.5f, -0.5f,  1.0f, 1.0f,   0.0f, -1.0f,  0.0f,
+         0.5f, -0.5f,  0.5f,  1.0f, 0.0f,   0.0f, -1.0f,  0.0f,
+        -0.5f, -0.5f,  0.5f,  0.0f, 0.0f,   0.0f, -1.0f,  0.0f,
+        -0.5f, -0.5f,  0.5f,  0.0f, 0.0f,   0.0f, -1.0f,  0.0f,
+        -0.5f, -0.5f, -0.5f,  0.0f, 1.0f,   0.0f, -1.0f,  0.0f,
+         0.5f, -0.5f, -0.5f,  1.0f, 1.0f,   0.0f, -1.0f,  0.0f,
+        -0.5f,  0.5f, -0.5f,  0.0f, 0.0f,   0.0f,  1.0f,  0.0f,
+        -0.5f,  0.5f,  0.5f,  0.0f, 1.0f,   0.0f,  1.0f,  0.0f,
+         0.5f,  0.5f,  0.5f,  1.0f, 1.0f,   0.0f,  1.0f,  0.0f,
+         0.5f,  0.5f,  0.5f,  1.0f, 1.0f,   0.0f,  1.0f,  0.0f,
+         0.5f,  0.5f, -0.5f,  1.0f, 0.0f,   0.0f,  1.0f,  0.0f,
+        -0.5f,  0.5f, -0.5f,  0.0f, 0.0f,   0.0f,  1.0f,  0.0f
     };
 
     glm::vec3 positions[] = {
@@ -288,11 +314,13 @@ int main() {
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
-    const int STRIDE = 5 * sizeof(float);
+    const int STRIDE = 8 * sizeof(float);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, STRIDE, (void*)0);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, STRIDE, (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
+    glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, STRIDE, (void*)(5 * sizeof(float)));
+    glEnableVertexAttribArray(2);
 
     glBindVertexArray(0);
 
@@ -300,9 +328,14 @@ int main() {
     unsigned int tex1 = loadTexture("textures/wall.png");
     unsigned int tex2 = loadTexture("textures/logo.png");
 
-    int locModel = glGetUniformLocation(shader, "uModel");
-    int locView  = glGetUniformLocation(shader, "uView");
-    int locProj  = glGetUniformLocation(shader, "uProjection");
+    int locModel  = glGetUniformLocation(shader, "model");
+    int locView   = glGetUniformLocation(shader, "view");
+    int locProj   = glGetUniformLocation(shader, "projection");
+    int locNormal = glGetUniformLocation(shader, "normalMatrix");
+    int locLPos   = glGetUniformLocation(shader, "lightPos");
+    int locLColor = glGetUniformLocation(shader, "lightColor");
+
+    glm::vec3 lightPos(1.2f, 1.0f, 2.0f);
     int locTex1  = glGetUniformLocation(shader, "texture1");
     int locTex2  = glGetUniformLocation(shader, "texture2");
     int locBlend = glGetUniformLocation(shader, "blend");
@@ -354,6 +387,8 @@ int main() {
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, tex2);
         glUniform1f(locBlend, blend);
+        glUniform3fv(locLPos, 1, glm::value_ptr(lightPos));
+        glUniform3f(locLColor, 1.0f, 1.0f, 1.0f);
         glUniformMatrix4fv(locProj, 1, GL_FALSE, glm::value_ptr(projection));
         glUniformMatrix4fv(locView, 1, GL_FALSE, glm::value_ptr(view));
         glBindVertexArray(vao);
@@ -362,7 +397,12 @@ int main() {
             glm::mat4 model = glm::mat4(1.0f);
             model = glm::translate(model, positions[i]);
             model = glm::rotate(model, angle * (0.5f + i * 0.3f), glm::vec3(0.3f, 1.0f, 0.0f));
+            model = glm::scale(model, glm::vec3(1.0f, 1.6f, 1.0f));
+            glm::mat3 normalMatrix = wrongNormals
+                ? glm::mat3(model)
+                : glm::transpose(glm::inverse(glm::mat3(model)));
             glUniformMatrix4fv(locModel, 1, GL_FALSE, glm::value_ptr(model));
+            glUniformMatrix3fv(locNormal, 1, GL_FALSE, glm::value_ptr(normalMatrix));
             glDrawArrays(GL_TRIANGLES, 0, 36);
         }
 
