@@ -14,6 +14,7 @@
 int gWidth = 1280, gHeight = 720;
 
 float spin = 1.5f;
+float blend = 0.5f;
 float fov = 45.0f, nearPlane = 0.1f, farPlane = 100.0f;
 bool whiteBackground = false;
 
@@ -66,8 +67,14 @@ const char* fragmentSrc = R"(
 #version 330 core
 in vec2 vTexCoord;
 out vec4 FragColor;
-uniform sampler2D ourTexture;
-void main() { FragColor = texture(ourTexture, vTexCoord); }
+uniform sampler2D texture1;
+uniform sampler2D texture2;
+uniform float blend;
+void main() {
+    vec4 base  = texture(texture1, vTexCoord);
+    vec4 decal = texture(texture2, vTexCoord);
+    FragColor = mix(base, decal, decal.a * blend);
+}
 )";
 
 unsigned int compileStage(GLenum type, const char* src) {
@@ -173,6 +180,11 @@ void processInput(GLFWwindow* window, float dt) {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
     whiteBackground = (glfwGetKey(window, GLFW_KEY_B) == GLFW_PRESS);
+
+    if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)   blend += 0.5f * dt;
+    if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS) blend -= 0.5f * dt;
+    if (blend > 1.0f) blend = 1.0f;
+    if (blend < 0.0f) blend = 0.0f;
 
     float speed = 2.5f * dt;
     if (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS) speed *= 2.0f;
@@ -285,12 +297,19 @@ int main() {
     glBindVertexArray(0);
 
     unsigned int shader = makeShader(vertexSrc, fragmentSrc);
-    unsigned int texture = loadTexture("textures/wall.png");
+    unsigned int tex1 = loadTexture("textures/wall.png");
+    unsigned int tex2 = loadTexture("textures/logo.png");
 
     int locModel = glGetUniformLocation(shader, "uModel");
     int locView  = glGetUniformLocation(shader, "uView");
     int locProj  = glGetUniformLocation(shader, "uProjection");
-    int locTex   = glGetUniformLocation(shader, "ourTexture");
+    int locTex1  = glGetUniformLocation(shader, "texture1");
+    int locTex2  = glGetUniformLocation(shader, "texture2");
+    int locBlend = glGetUniformLocation(shader, "blend");
+
+    glUseProgram(shader);
+    glUniform1i(locTex1, 0);
+    glUniform1i(locTex2, 1);
 
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
@@ -330,9 +349,11 @@ int main() {
         glm::mat4 view = glm::lookAt(camPos, camPos + camFront, camUp);
 
         glUseProgram(shader);
-        glUniform1i(locTex, 0);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, texture);
+        glBindTexture(GL_TEXTURE_2D, tex1);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, tex2);
+        glUniform1f(locBlend, blend);
         glUniformMatrix4fv(locProj, 1, GL_FALSE, glm::value_ptr(projection));
         glUniformMatrix4fv(locView, 1, GL_FALSE, glm::value_ptr(view));
         glBindVertexArray(vao);
@@ -351,7 +372,8 @@ int main() {
 
     glDeleteVertexArrays(1, &vao);
     glDeleteBuffers(1, &vbo);
-    glDeleteTextures(1, &texture);
+    glDeleteTextures(1, &tex1);
+    glDeleteTextures(1, &tex2);
     glDeleteProgram(shader);
 
     glfwTerminate();
